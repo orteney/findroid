@@ -63,7 +63,10 @@ interface JellyfinRepository {
         recursive: Boolean = true,
     ): List<FindroidItem>
 
-    suspend fun getFavoriteItems(): List<FindroidItem>
+    suspend fun getFavoriteItems(
+        sortBy: SortBy = SortBy.defaultValue,
+        sortOrder: SortOrder = SortOrder.ASCENDING,
+    ): List<FindroidItem>
 
     suspend fun getSearchItems(query: String): List<FindroidItem>
 

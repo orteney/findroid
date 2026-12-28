@@ -27,8 +27,6 @@ import dev.jdtech.jellyfin.models.toFindroidSegment
 import dev.jdtech.jellyfin.models.toFindroidShow
 import dev.jdtech.jellyfin.models.toFindroidSource
 import dev.jdtech.jellyfin.settings.domain.AppPreferences
-import java.io.File
-import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -49,11 +47,13 @@ import org.jellyfin.sdk.model.api.PlaybackStartInfo
 import org.jellyfin.sdk.model.api.PlaybackStopInfo
 import org.jellyfin.sdk.model.api.PublicSystemInfo
 import org.jellyfin.sdk.model.api.RepeatMode
-import org.jellyfin.sdk.model.api.SortOrder as ItemSortOrder
 import org.jellyfin.sdk.model.api.SubtitleDeliveryMethod
 import org.jellyfin.sdk.model.api.SubtitleProfile
 import org.jellyfin.sdk.model.api.UserConfiguration
 import timber.log.Timber
+import java.io.File
+import java.util.UUID
+import org.jellyfin.sdk.model.api.SortOrder as ItemSortOrder
 
 class JellyfinRepositoryImpl(
     private val context: Context,
@@ -150,11 +150,11 @@ class JellyfinRepositoryImpl(
         sortOrder: SortOrder,
     ): Flow<PagingData<FindroidItem>> {
         return Pager(
-                config = PagingConfig(pageSize = 10, enablePlaceholders = false),
-                pagingSourceFactory = {
-                    ItemsPagingSource(this, parentId, includeTypes, recursive, sortBy, sortOrder)
-                },
-            )
+            config = PagingConfig(pageSize = 10, enablePlaceholders = false),
+            pagingSourceFactory = {
+                ItemsPagingSource(this, parentId, includeTypes, recursive, sortBy, sortOrder)
+            },
+        )
             .flow
     }
 
@@ -184,15 +184,31 @@ class JellyfinRepositoryImpl(
                 .mapNotNull { it.toFindroidItem(this@JellyfinRepositoryImpl, database) }
         }
 
-    override suspend fun getFavoriteItems(): List<FindroidItem> =
+    override suspend fun getFavoriteItems(
+        sortBy: SortBy,
+        sortOrder: SortOrder,
+    ): List<FindroidItem> =
         withContext(Dispatchers.IO) {
             jellyfinApi.libraryApi
                 .getItems(
                     jellyfinApi.userId!!,
                     filters = listOf(ItemFilter.IS_FAVORITE),
-                    includeItemTypes =
-                        listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES, BaseItemKind.EPISODE),
+                    includeItemTypes = listOf(
+                        BaseItemKind.MOVIE,
+                        BaseItemKind.SERIES,
+                        BaseItemKind.EPISODE
+                    ),
                     recursive = true,
+                    sortBy = when (sortBy) {
+                        SortBy.NAME -> listOf(ItemSortBy.NAME)
+                        SortBy.IMDB_RATING -> listOf(ItemSortBy.COMMUNITY_RATING)
+                        SortBy.PARENTAL_RATING -> listOf(ItemSortBy.CRITIC_RATING)
+                        SortBy.DATE_ADDED -> listOf(ItemSortBy.DATE_CREATED)
+                        SortBy.DATE_PLAYED -> listOf(ItemSortBy.DATE_PLAYED, ItemSortBy.SERIES_DATE_PLAYED)
+                        SortBy.RELEASE_DATE -> listOf(ItemSortBy.PREMIERE_DATE)
+                        SortBy.SERIES_DATE_PLAYED -> listOf(ItemSortBy.SERIES_DATE_PLAYED, ItemSortBy.DATE_PLAYED)
+                    },
+                    sortOrder = listOf(ItemSortOrder.fromName(sortOrder.sortString)),
                 )
                 .content
                 .items
@@ -381,7 +397,8 @@ class JellyfinRepositoryImpl(
                     if (sources != null) {
                         return@withContext File(sources.first(), index.toString()).readBytes()
                     }
-                } catch (_: Exception) {}
+                } catch (_: Exception) {
+                }
 
                 return@withContext jellyfinApi.trickPlayApi
                     .getTrickplayTileImage(itemId, width, index)
@@ -446,10 +463,12 @@ class JellyfinRepositoryImpl(
                     database.setPlaybackPositionTicks(itemId, jellyfinApi.userId!!, 0)
                     database.setPlayed(jellyfinApi.userId!!, itemId, false)
                 }
+
                 playedPercentage > 90 -> {
                     database.setPlaybackPositionTicks(itemId, jellyfinApi.userId!!, 0)
                     database.setPlayed(jellyfinApi.userId!!, itemId, true)
                 }
+
                 else -> {
                     database.setPlaybackPositionTicks(itemId, jellyfinApi.userId!!, positionTicks)
                     database.setPlayed(jellyfinApi.userId!!, itemId, false)

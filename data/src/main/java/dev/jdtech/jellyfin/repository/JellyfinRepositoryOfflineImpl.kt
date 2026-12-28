@@ -110,7 +110,10 @@ class JellyfinRepositoryOfflineImpl(
         TODO("Not yet implemented")
     }
 
-    override suspend fun getFavoriteItems(): List<FindroidItem> {
+    override suspend fun getFavoriteItems(
+        sortBy: SortBy,
+        sortOrder: SortOrder,
+    ): List<FindroidItem> {
         TODO("Not yet implemented")
     }
 
